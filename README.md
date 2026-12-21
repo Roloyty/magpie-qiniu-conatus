@@ -63,3 +63,7 @@ magpie models
 不要将密钥放进代码、GitHub Issue 或截图。插件运行时通过 Magpie 获取密钥，只有可选实测脚本读取环境变量。
 
 [Magpie 插件文档](https://usemagpie.ai/docs/zh/plugins) · [七牛云 API 文档](https://developer.qiniu.com/products/aitokenapi/inference-api/1-real-time-ai-interface-api)
+
+## 许可证
+
+[MIT](LICENSE) © 2026 Roloyty
