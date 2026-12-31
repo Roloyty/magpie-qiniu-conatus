@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import plugin from "../index.mjs"
-import { activity } from "../lib/activity.mjs"
+import { activity, todayUsage } from "../lib/activity.mjs"
 
 const url = "https://api.qnaigc.com/v1/chat/completions"
 const model = "qiniu/conatus-free"
@@ -162,8 +162,106 @@ test("midnight is Beijing time regardless of local timezone, balance stays unkno
   assert.equal(activity(midnight).signIn, "kept")
 })
 
+test("todayUsage queries the official stat endpoint and sums kTokens", async () => {
+  let seenUrl = ""
+  let seenInit = null
+  const fetchImpl = async (url, init) => {
+    seenUrl = String(url)
+    seenInit = init
+    return Response.json({
+      status: true,
+      data: [{ id: "qiniu/conatus-free", items: [{ name: "in", total: 1.5 }, { name: "out", total: 2.25 }] }],
+    })
+  }
+  const out = await todayUsage(" sk-test  ", { now: Date.parse("2027-01-01T12:00:00+08:00"), fetchImpl })
+  assert.equal(out.usedTokens, 3750)
+  assert.match(seenUrl, /granularity=day/)
+  assert.match(seenUrl, /timezone=Asia%2FShanghai|timezone=Asia\/Shanghai/)
+  assert.match(seenUrl, /start=2027-01-01T00%3A00%3A00/)
+  assert.equal(new Headers(seenInit.headers).get("authorization"), "Bearer sk-test")
+})
+
+test("auth.usage shows today's used tokens beside the calendar window; offline falls back without fake numbers", async t => {
+  const okFetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+    status: true,
+    data: [{ id: "qiniu/conatus-free", items: [{ total: 1234.5 }] }],
+  }))
+  const out = await hooks.auth.usage(async () => ({ type: "api", key: "sk-test" }))
+  assert.equal(out.windows[0].name, "本 Key 今日已用")
+  assert.equal(out.windows[0].amount, 1234500)
+  assert.equal(out.windows[0].unit, "token")
+  assert.equal(out.windows[0].aside, true)
+  assert.equal(out.windows[1].name, "账号共享免费额度")
+  assert.equal(out.windows[0].resetsAt, out.windows[1].resetsAt)
+  assert.equal(okFetch.mock.callCount(), 1)
+
+  okFetch.mock.restore()
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("offline") })
+  const fallback = await hooks.auth.usage(async () => ({ type: "api", key: "sk-test" }))
+  assert.equal(fallback.windows.length, 1)
+  assert.equal(fallback.windows[0].name, "账号共享免费额度")
+  assert.equal(fallback.windows[0].amount, undefined)
+})
+
+test("auth.usage shows used / daily tier when dailyQuota option is set", async t => {
+  const tiered = await plugin({}, { dailyQuota: "1B" })
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    status: true,
+    data: [{ id: "qiniu/conatus-free", items: [{ total: 1234.5 }] }],
+  }))
+  const out = await tiered.auth.usage(async () => ({ type: "api", key: "sk-test" }))
+  assert.equal(out.windows[0].name, "本 Key 今日已用")
+  assert.equal(out.windows[0].amount, 1234500)
+  assert.equal(out.windows[0].limit, 1_000_000_000)
+  assert.equal(out.windows[0].used, (100 * 1234500) / 1_000_000_000)
+  assert.equal(out.windows[0].display, "本 Key 今日已用 1.23M token · 账号档位 1B/日（多 Key 共享）")
+
+  // 100M = 1 亿档
+  const base = await plugin({}, { dailyQuota: "100M" })
+  const out2 = await base.auth.usage(async () => ({ type: "api", key: "sk-test" }))
+  assert.equal(out2.windows[0].limit, 100_000_000)
+  assert.equal(out2.windows[0].display, "本 Key 今日已用 1.23M token · 账号档位 100M/日（多 Key 共享）")
+})
+
 test("no fictitious daily reset on or after the final day", () => {
-  const end = Date.parse("2027-01-01T00:00:00+08:00")
+  const end = Date.parse("2027-02-01T00:00:00+08:00")
   assert.equal(activity(end - 1).windows[0].resetsAt, undefined)
   assert.equal(activity(end).windows, undefined)
+})
+
+test("activity stays active through January 2027 and expires on February 1", () => {
+  const end = Date.parse("2027-02-01T00:00:00+08:00")
+  const until = Date.parse("2027-01-31T23:59:59.999+08:00")
+  assert.equal(until, end - 1)
+
+  // 2026-12-31 is no longer the final day: it still announces the next reset.
+  const newYearsEve = activity(Date.parse("2026-12-31T23:59:59.999+08:00"))
+  assert.equal(newYearsEve.plan, "Conatus Free")
+  assert.equal(newYearsEve.until, until)
+  assert.equal(newYearsEve.windows[0].resetsAt, Date.parse("2027-01-01T00:00:00+08:00"))
+
+  // New Year's Day is active for the whole month, with a real daily reset.
+  const jan1 = activity(Date.parse("2027-01-01T00:00:00+08:00"))
+  assert.equal(jan1.plan, "Conatus Free")
+  assert.equal(jan1.until, until)
+  assert.equal(jan1.windows[0].resetsAt, Date.parse("2027-01-02T00:00:00+08:00"))
+  assert.equal(jan1.windows[0].display, "活动期内每日北京时间 00:00 重置")
+  assert.equal(
+    activity(Date.parse("2027-01-30T23:59:59.999+08:00")).windows[0].resetsAt,
+    Date.parse("2027-01-31T00:00:00+08:00"),
+  )
+
+  // January 31 is the final day: no fictitious reset, still not expired.
+  for (const now of [Date.parse("2027-01-31T00:00:00+08:00"), Date.parse("2027-01-31T23:59:59.999+08:00")]) {
+    const card = activity(now)
+    assert.equal(card.plan, "Conatus Free")
+    assert.equal(card.until, until)
+    assert.equal(card.windows[0].resetsAt, undefined)
+    assert.equal(card.windows[0].display, "本期最后一天")
+  }
+
+  // February 1 00:00 Beijing time is the first expired instant.
+  const expired = activity(end)
+  assert.equal(expired.plan, "Conatus Free · 原活动期已过，请查阅七牛云公告")
+  assert.equal(expired.windows, undefined)
 })
