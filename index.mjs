@@ -6,7 +6,33 @@ const ALIAS = "conatus-free"
 const NAME = "七牛云 Conatus"
 const KEYS = "https://portal.qiniu.com/ai-inference/api-key"
 
-export default async function QiniuConatusPlugin() {
+/** 数字展示统一用 token 单位：K / M（百万）/ B（十亿），1 亿 = 100M */
+function fmtTokens(n) {
+  const v = Math.max(0, Number(n) || 0)
+  if (v >= 1e9) return `${(v / 1e9).toFixed(2).replace(/\.?0+$/, "")}B`
+  if (v >= 1e6) return `${(v / 1e6).toFixed(2).replace(/\.?0+$/, "")}M`
+  if (v >= 1e3) return `${(v / 1e3).toFixed(1).replace(/\.0+$/, "")}K`
+  return String(Math.round(v))
+}
+
+/** 档位：未设置=只显示已用；100M（1 亿，实名档）或 1B（10 亿，单笔充值到账 >100 元） */
+function parseDailyQuota(options) {
+  const v = options?.dailyQuota
+  if (v == null || v === "" || v === 0 || v === "0") return 0
+  let s = String(v).trim().toUpperCase().replace(/[，,]/g, "")
+  if (s.endsWith("亿")) return Math.round(Number(s.slice(0, -1)) * 1e8) || 0
+  if (s.endsWith("万")) return Math.round(Number(s.slice(0, -1)) * 1e4) || 0
+  let mult = 1
+  if (s.endsWith("B")) { mult = 1e9; s = s.slice(0, -1) }
+  else if (s.endsWith("M")) { mult = 1e6; s = s.slice(0, -1) }
+  else if (s.endsWith("K")) { mult = 1e3; s = s.slice(0, -1) }
+  const n = Number(s) * mult
+  if (!Number.isFinite(n) || n <= 0) return 0
+  return Math.round(n)
+}
+
+export default async function QiniuConatusPlugin(_ctx = {}, options = {}) {
+  const dailyQuota = parseDailyQuota(options)
   return {
     async config(cfg) {
       cfg.provider ??= {}
@@ -58,20 +84,27 @@ export default async function QiniuConatusPlugin() {
           const card = activity(now)
           if (card.windows === undefined) return card
           const reset = card.windows[0]?.resetsAt
+          const usedText = fmtTokens(usedTokens)
+          const usageWindow = {
+            name: "本 Key 今日已用",
+            amount: usedTokens,
+            unit: "token",
+            ...(dailyQuota > 0
+              ? {
+                  used: Math.min(100, (100 * usedTokens) / dailyQuota),
+                  limit: dailyQuota,
+                  display: `今日已用 ${usedText} / ${fmtTokens(dailyQuota)} token`,
+                }
+              : {
+                  display: `今日已用 ${usedText} token（每日档位 100M 或 1B，可在插件选项设置 dailyQuota）`,
+                }),
+            ...(reset ? { resetsAt: reset } : {}),
+            free: true,
+            aside: true,
+          }
           return {
             ...card,
-            windows: [
-              {
-                name: "本 Key 今日已用",
-                amount: usedTokens,
-                unit: "token",
-                display: `今日已用 ${usedTokens.toLocaleString("en-US")} token（每日上限 1 亿，充值后 10 亿；余量见控制台）`,
-                ...(reset ? { resetsAt: reset } : {}),
-                free: true,
-                aside: true,
-              },
-              ...card.windows,
-            ],
+            windows: [usageWindow, ...card.windows],
           }
         } catch {
           // 查不到用量就保持“未知余额保持未知”的日历文案，绝不编造数字。

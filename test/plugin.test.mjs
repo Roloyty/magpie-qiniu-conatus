@@ -203,6 +203,26 @@ test("auth.usage shows today's used tokens beside the calendar window; offline f
   assert.equal(fallback.windows[0].amount, undefined)
 })
 
+test("auth.usage shows used / daily tier when dailyQuota option is set", async t => {
+  const tiered = await plugin({}, { dailyQuota: "1B" })
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    status: true,
+    data: [{ id: "qiniu/conatus-free", items: [{ total: 1234.5 }] }],
+  }))
+  const out = await tiered.auth.usage(async () => ({ type: "api", key: "sk-test" }))
+  assert.equal(out.windows[0].name, "本 Key 今日已用")
+  assert.equal(out.windows[0].amount, 1234500)
+  assert.equal(out.windows[0].limit, 1_000_000_000)
+  assert.equal(out.windows[0].used, (100 * 1234500) / 1_000_000_000)
+  assert.equal(out.windows[0].display, "今日已用 1.23M / 1B token")
+
+  // 100M = 1 亿档
+  const base = await plugin({}, { dailyQuota: "100M" })
+  const out2 = await base.auth.usage(async () => ({ type: "api", key: "sk-test" }))
+  assert.equal(out2.windows[0].limit, 100_000_000)
+  assert.equal(out2.windows[0].display, "今日已用 1.23M / 100M token")
+})
+
 test("no fictitious daily reset on or after the final day", () => {
   const end = Date.parse("2027-02-01T00:00:00+08:00")
   assert.equal(activity(end - 1).windows[0].resetsAt, undefined)
