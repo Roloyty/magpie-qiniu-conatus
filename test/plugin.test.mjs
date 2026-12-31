@@ -245,7 +245,7 @@ test("activity stays active through January 2027 and expires on February 1", () 
   assert.equal(jan1.plan, "Conatus Free")
   assert.equal(jan1.until, until)
   assert.equal(jan1.windows[0].resetsAt, Date.parse("2027-01-02T00:00:00+08:00"))
-  assert.equal(jan1.windows[0].display, "活动期内每日北京时间 00:00 重置，余量见七牛云控制台")
+  assert.equal(jan1.windows[0].display, "活动期内每日北京时间 00:00 重置")
   assert.equal(
     activity(Date.parse("2027-01-30T23:59:59.999+08:00")).windows[0].resetsAt,
     Date.parse("2027-01-31T00:00:00+08:00"),
@@ -257,7 +257,7 @@ test("activity stays active through January 2027 and expires on February 1", () 
     assert.equal(card.plan, "Conatus Free")
     assert.equal(card.until, until)
     assert.equal(card.windows[0].resetsAt, undefined)
-    assert.equal(card.windows[0].display, "本期最后一天，余量见七牛云控制台")
+    assert.equal(card.windows[0].display, "本期最后一天")
   }
 
   // February 1 00:00 Beijing time is the first expired instant.
