@@ -214,13 +214,13 @@ test("auth.usage shows used / daily tier when dailyQuota option is set", async t
   assert.equal(out.windows[0].amount, 1234500)
   assert.equal(out.windows[0].limit, 1_000_000_000)
   assert.equal(out.windows[0].used, (100 * 1234500) / 1_000_000_000)
-  assert.equal(out.windows[0].display, "今日已用 1.23M / 1B token")
+  assert.equal(out.windows[0].display, "本 Key 今日已用 1.23M token · 账号档位 1B/日（多 Key 共享）")
 
   // 100M = 1 亿档
   const base = await plugin({}, { dailyQuota: "100M" })
   const out2 = await base.auth.usage(async () => ({ type: "api", key: "sk-test" }))
   assert.equal(out2.windows[0].limit, 100_000_000)
-  assert.equal(out2.windows[0].display, "今日已用 1.23M / 100M token")
+  assert.equal(out2.windows[0].display, "本 Key 今日已用 1.23M token · 账号档位 100M/日（多 Key 共享）")
 })
 
 test("no fictitious daily reset on or after the final day", () => {
@@ -245,7 +245,7 @@ test("activity stays active through January 2027 and expires on February 1", () 
   assert.equal(jan1.plan, "Conatus Free")
   assert.equal(jan1.until, until)
   assert.equal(jan1.windows[0].resetsAt, Date.parse("2027-01-02T00:00:00+08:00"))
-  assert.equal(jan1.windows[0].display, "北京时间 00:00 重置，余量见七牛云控制台")
+  assert.equal(jan1.windows[0].display, "活动期内每日北京时间 00:00 重置，余量见七牛云控制台")
   assert.equal(
     activity(Date.parse("2027-01-30T23:59:59.999+08:00")).windows[0].resetsAt,
     Date.parse("2027-01-31T00:00:00+08:00"),

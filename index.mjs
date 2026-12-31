@@ -93,10 +93,10 @@ export default async function QiniuConatusPlugin(_ctx = {}, options = {}) {
               ? {
                   used: Math.min(100, (100 * usedTokens) / dailyQuota),
                   limit: dailyQuota,
-                  display: `今日已用 ${usedText} / ${fmtTokens(dailyQuota)} token`,
+                  display: `本 Key 今日已用 ${usedText} token · 账号档位 ${fmtTokens(dailyQuota)}/日（多 Key 共享）`,
                 }
               : {
-                  display: `今日已用 ${usedText} token（每日档位 100M 或 1B，可在插件选项设置 dailyQuota）`,
+                  display: `本 Key 今日已用 ${usedText} token（账号档位 100M 或 1B/日，可在插件选项设置 dailyQuota；多 Key 共享）`,
                 }),
             ...(reset ? { resetsAt: reset } : {}),
             free: true,
