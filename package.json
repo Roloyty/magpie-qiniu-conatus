@@ -1,6 +1,6 @@
 {
   "name": "magpie-qiniu-conatus",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "七牛云 Conatus Free 的非官方 Magpie 插件，支持 API Key 登录、流式对话、工具调用与每日额度重置提示。",
   "type": "module",
   "main": "./index.mjs",

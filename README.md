@@ -4,7 +4,7 @@
 
 [在 Magpie 中查看插件](https://usemagpie.ai/p/github/Roloyty/magpie-qiniu-conatus) · [创建 API Key](https://portal.qiniu.com/ai-inference/api-key) · [查看额度](https://portal.qiniu.com/ai-inference/model?id=qiniu%2Fconatus-free) · [活动规则](https://www.qiniu.com/ai/free-models/conatus-2026)
 
-> 七牛云公布的本期活动截至 **2026 年 12 月 31 日 23:59（北京时间）**。使用前请完成实名认证。免费额度不足时，插件返回七牛云的错误，不会自行切换至收费模型。若在 Magpie 中另配了路由组或备用供应商，请单独检查其计费规则。
+> 七牛云公布的本期活动截至 **2027 年 1 月 31 日 23:59（北京时间）**。使用前请完成实名认证。免费额度不足时，插件返回七牛云的错误，不会自行切换至收费模型。若在 Magpie 中另配了路由组或备用供应商，请单独检查其计费规则。
 
 ## 安装和使用
 
