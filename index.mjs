@@ -1,4 +1,4 @@
-import { activity } from "./lib/activity.mjs"
+import { activity, todayUsage } from "./lib/activity.mjs"
 import { conatusFetch, BASE_URL, MODEL } from "./lib/client.mjs"
 
 const PROVIDER = "qiniu-conatus"
@@ -48,8 +48,35 @@ export default async function QiniuConatusPlugin() {
       async loader(getAuth) {
         return { baseURL: BASE_URL, fetch: conatusFetch(getAuth) }
       },
-      async usage() {
-        return activity(Date.now())
+      async usage(getAuth) {
+        const now = Date.now()
+        try {
+          const auth = typeof getAuth === "function" ? await getAuth() : getAuth
+          const key = String(auth?.key ?? "").trim()
+          if (!key) return activity(now)
+          const { usedTokens } = await todayUsage(key, { now })
+          const card = activity(now)
+          if (card.windows === undefined) return card
+          const reset = card.windows[0]?.resetsAt
+          return {
+            ...card,
+            windows: [
+              {
+                name: "本 Key 今日已用",
+                amount: usedTokens,
+                unit: "token",
+                display: `今日已用 ${usedTokens.toLocaleString("en-US")} token（每日上限 1 亿，充值后 10 亿；余量见控制台）`,
+                ...(reset ? { resetsAt: reset } : {}),
+                free: true,
+                aside: true,
+              },
+              ...card.windows,
+            ],
+          }
+        } catch {
+          // 查不到用量就保持“未知余额保持未知”的日历文案，绝不编造数字。
+          return activity(now)
+        }
       },
     },
   }

@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import plugin from "../index.mjs"
-import { activity } from "../lib/activity.mjs"
+import { activity, todayUsage } from "../lib/activity.mjs"
 
 const url = "https://api.qnaigc.com/v1/chat/completions"
 const model = "qiniu/conatus-free"
@@ -160,6 +160,47 @@ test("midnight is Beijing time regardless of local timezone, balance stays unkno
   assert.equal(before.used, undefined)
   assert.equal(before.limit, undefined)
   assert.equal(activity(midnight).signIn, "kept")
+})
+
+test("todayUsage queries the official stat endpoint and sums kTokens", async () => {
+  let seenUrl = ""
+  let seenInit = null
+  const fetchImpl = async (url, init) => {
+    seenUrl = String(url)
+    seenInit = init
+    return Response.json({
+      status: true,
+      data: [{ id: "qiniu/conatus-free", items: [{ name: "in", total: 1.5 }, { name: "out", total: 2.25 }] }],
+    })
+  }
+  const out = await todayUsage(" sk-test  ", { now: Date.parse("2027-01-01T12:00:00+08:00"), fetchImpl })
+  assert.equal(out.usedTokens, 3750)
+  assert.match(seenUrl, /granularity=day/)
+  assert.match(seenUrl, /timezone=Asia%2FShanghai|timezone=Asia\/Shanghai/)
+  assert.match(seenUrl, /start=2027-01-01T00%3A00%3A00/)
+  assert.equal(new Headers(seenInit.headers).get("authorization"), "Bearer sk-test")
+})
+
+test("auth.usage shows today's used tokens beside the calendar window; offline falls back without fake numbers", async t => {
+  const okFetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+    status: true,
+    data: [{ id: "qiniu/conatus-free", items: [{ total: 1234.5 }] }],
+  }))
+  const out = await hooks.auth.usage(async () => ({ type: "api", key: "sk-test" }))
+  assert.equal(out.windows[0].name, "本 Key 今日已用")
+  assert.equal(out.windows[0].amount, 1234500)
+  assert.equal(out.windows[0].unit, "token")
+  assert.equal(out.windows[0].aside, true)
+  assert.equal(out.windows[1].name, "账号共享免费额度")
+  assert.equal(out.windows[0].resetsAt, out.windows[1].resetsAt)
+  assert.equal(okFetch.mock.callCount(), 1)
+
+  okFetch.mock.restore()
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("offline") })
+  const fallback = await hooks.auth.usage(async () => ({ type: "api", key: "sk-test" }))
+  assert.equal(fallback.windows.length, 1)
+  assert.equal(fallback.windows[0].name, "账号共享免费额度")
+  assert.equal(fallback.windows[0].amount, undefined)
 })
 
 test("no fictitious daily reset on or after the final day", () => {
